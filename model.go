@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -26,6 +27,8 @@ var (
 	stWire     = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 	stSelected = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("11"))
 	stDrag     = lipgloss.NewStyle().Foreground(lipgloss.Color("14"))
+	stDownload = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14"))
+	stUpload   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("13"))
 	stUp       = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 	stDown     = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	stOther    = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
@@ -35,6 +38,8 @@ var (
 var uplinkPrefixes = []string{"enx", "usb", "wwan", "ppp"}
 
 type tickMsg time.Time
+
+type frameMsg struct{}
 
 type linksMsg struct {
 	links []Link
@@ -67,6 +72,7 @@ type model struct {
 	dragTo   point
 	dragging bool
 
+	frame  int
 	status string
 	err    string
 	width  int
@@ -80,7 +86,11 @@ func newModel(b Backend, showAll bool) *model {
 }
 
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.fetchLinks(), tick())
+	return tea.Batch(m.fetchLinks(), tick(), nextFrame())
+}
+
+func nextFrame() tea.Cmd {
+	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return frameMsg{} })
 }
 
 func tick() tea.Cmd {
@@ -210,6 +220,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case frameMsg:
+		m.frame++
+		return m, nextFrame()
 	case tickMsg:
 		return m, tea.Batch(m.fetchLinks(), tick())
 	case linksMsg:
@@ -423,13 +436,18 @@ func (m *model) View() string {
 		}
 		drawn = append(drawn, l)
 	}
+	paths := make([][]point, len(drawn))
 	for i, l := range drawn {
 		if i != selected {
-			m.drawWire(c, l, i, stWire)
+			paths[i] = m.drawWire(c, l, i, stWire)
 		}
 	}
 	if selected >= 0 {
-		m.drawWire(c, drawn[selected], selected, stSelected)
+		paths[selected] = m.drawWire(c, drawn[selected], selected, stSelected)
+	}
+	for i, l := range drawn {
+		lan := m.ifaces[l.LAN]
+		drawTraffic(c, paths[i], lan.RxRate, lan.TxRate, m.frame)
 	}
 
 	if m.dragging {
@@ -492,7 +510,7 @@ func (m *model) drawBox(c *canvas, name string) {
 	c.text(x+2, y+3, trunc("↓ "+humanRate(i.RxRate)+"  ↑ "+humanRate(i.TxRate), inner), stDim)
 }
 
-func (m *model) drawWire(c *canvas, l Link, n int, st lipgloss.Style) {
+func (m *model) drawWire(c *canvas, l Link, n int, st lipgloss.Style) []point {
 	ax, ay, _ := m.boxPos(l.LAN)
 	bx, by, _ := m.boxPos(l.Uplink)
 	ay += boxH / 2
@@ -500,6 +518,48 @@ func (m *model) drawWire(c *canvas, l Link, n int, st lipgloss.Style) {
 	lane := ax + boxW + 3 + 3*n
 	c.path(ax+boxW-1, ay, lane, bx, by, st, n)
 	c.text(bx-1, by, "▶", st)
+	return wirePath(ax+boxW, ay, lane, bx-2, by)
+}
+
+// wirePath lists the cells of a wire in order, from the LAN side to the uplink side.
+func wirePath(x1, y1, lane, x2, y2 int) []point {
+	var p []point
+	for x := x1; x < lane; x++ {
+		p = append(p, point{x, y1})
+	}
+	step := 1
+	if y2 < y1 {
+		step = -1
+	}
+	for y := y1; y != y2; y += step {
+		p = append(p, point{lane, y})
+	}
+	for x := lane; x <= x2; x++ {
+		p = append(p, point{x, y2})
+	}
+	return p
+}
+
+// spacing is the gap between dots on a wire: busier links get denser dots.
+func spacing(rate float64) int {
+	if rate < 500 {
+		return 0
+	}
+	return min(max(9-int(math.Log10(rate)), 2), 8)
+}
+
+// drawTraffic moves dots toward the uplink for traffic sent by the LAN (rx on
+// the LAN interface) and toward the LAN for traffic it receives (tx).
+func drawTraffic(c *canvas, path []point, rx, tx float64, frame int) {
+	up, down := spacing(rx), spacing(tx)
+	for i, p := range path {
+		switch {
+		case down > 0 && (i+frame)%down == 0:
+			c.text(p.x, p.y, "•", stDownload)
+		case up > 0 && ((i-frame)%up+up)%up == 0:
+			c.text(p.x, p.y, "•", stUpload)
+		}
+	}
 }
 
 func trunc(s string, n int) string {

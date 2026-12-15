@@ -147,3 +147,57 @@ func stripANSI(s string) string {
 	}
 	return b.String()
 }
+
+func TestWirePathIsContinuous(t *testing.T) {
+	for _, tc := range [][5]int{{0, 5, 4, 9, 1}, {0, 1, 4, 9, 5}, {0, 2, 3, 6, 2}} {
+		p := wirePath(tc[0], tc[1], tc[2], tc[3], tc[4])
+		if p[0] != (point{tc[0], tc[1]}) || p[len(p)-1] != (point{tc[3], tc[4]}) {
+			t.Fatalf("%v: ends %v %v", tc, p[0], p[len(p)-1])
+		}
+		for i := 1; i < len(p); i++ {
+			dx, dy := p[i].x-p[i-1].x, p[i].y-p[i-1].y
+			if dx*dx+dy*dy != 1 {
+				t.Fatalf("%v: jump from %v to %v", tc, p[i-1], p[i])
+			}
+		}
+	}
+}
+
+func TestSpacing(t *testing.T) {
+	if spacing(100) != 0 {
+		t.Fatal("idle link should have no dots")
+	}
+	if !(spacing(1e3) > spacing(1e6) && spacing(1e6) >= spacing(1e9)) || spacing(1e9) < 2 {
+		t.Fatalf("spacing 1k=%d 1M=%d 1G=%d", spacing(1e3), spacing(1e6), spacing(1e9))
+	}
+}
+
+func dots(c *canvas, path []point) []int {
+	var idx []int
+	for i, p := range path {
+		if c.at(p.x, p.y).r == '•' {
+			idx = append(idx, i)
+		}
+	}
+	return idx
+}
+
+func TestTrafficMoves(t *testing.T) {
+	path := wirePath(0, 0, 10, 20, 0)
+	at := func(rx, tx float64, frame int) []int {
+		c := newCanvas(21, 1)
+		drawTraffic(c, path, rx, tx, frame)
+		return dots(c, path)
+	}
+	if d := at(0, 0, 0); len(d) != 0 {
+		t.Fatalf("idle: %v", d)
+	}
+	up0, up1 := at(1e6, 0, 0), at(1e6, 0, 1)
+	if len(up0) == 0 || up1[0] != up0[0]+1 {
+		t.Fatalf("upload should move toward uplink: %v then %v", up0, up1)
+	}
+	down0, down1 := at(0, 1e6, 1), at(0, 1e6, 2)
+	if len(down0) == 0 || down1[0] != down0[0]-1 && down1[0] != down0[0]+spacing(1e6)-1 {
+		t.Fatalf("download should move toward LAN: %v then %v", down0, down1)
+	}
+}

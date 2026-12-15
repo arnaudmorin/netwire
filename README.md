@@ -36,6 +36,12 @@ interface to an uplink adds, tagged with the comment `netwire`:
 and turns on `net.ipv4.ip_forward`. Its previous value is saved in
 `/run/netwire.ip_forward` and restored when the last wire is removed.
 
+## Traffic
+
+Dots move along each wire: magenta dots go toward the uplink (sent by the
+LAN), cyan dots go toward the LAN (received by it). The busier the link,
+the closer the dots. Rates are read from the LAN interface.
+
 ## Keys and mouse
 
 | Action          | Mouse                         | Keyboard                         |
