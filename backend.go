@@ -8,10 +8,9 @@ import (
 	"strings"
 )
 
-// Tag is shared with router.sh so both tools see each other's rules.
-const Tag = "router.sh"
+const Tag = "netwire"
 
-const forwardState = "/run/router.sh.ip_forward"
+const forwardState = "/run/netwire.ip_forward"
 
 type Link struct {
 	LAN    string

@@ -27,17 +27,14 @@ sudo does not search `$GOPATH/bin`, so after `make install` run it with
     ./netwire -all          # also show lo, docker, veth and bridges
 
 LAN interfaces are on the left, uplinks on the right. A wire from a LAN
-interface to an uplink adds, tagged with the comment `router.sh`:
+interface to an uplink adds, tagged with the comment `netwire`:
 
     iptables -t nat -I POSTROUTING -o UPLINK -j MASQUERADE
     iptables -I FORWARD -i LAN -o UPLINK -j ACCEPT
     iptables -I FORWARD -i UPLINK -o LAN -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 
 and turns on `net.ipv4.ip_forward`. Its previous value is saved in
-`/run/router.sh.ip_forward` and restored when the last wire is removed.
-
-The tag and the state file are the same as `router.sh`, so links made by
-either tool show up in the other.
+`/run/netwire.ip_forward` and restored when the last wire is removed.
 
 ## Keys and mouse
 

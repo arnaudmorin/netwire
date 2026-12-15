@@ -10,9 +10,10 @@ import (
 
 func TestParseLinks(t *testing.T) {
 	out := `-P FORWARD DROP
--A FORWARD -i wlp4s0 -o enx1 -m comment --comment router.sh -j ACCEPT
--A FORWARD -i enx1 -o wlp4s0 -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment router.sh -j ACCEPT
--A FORWARD -i eth0 -o enx1 -m comment --comment "router.sh" -j ACCEPT
+-A FORWARD -i wlp4s0 -o enx1 -m comment --comment netwire -j ACCEPT
+-A FORWARD -i enx1 -o wlp4s0 -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment netwire -j ACCEPT
+-A FORWARD -i eth0 -o enx1 -m comment --comment "netwire" -j ACCEPT
+-A FORWARD -i usb0 -o enx1 -m comment --comment other -j ACCEPT
 -A FORWARD -i docker0 -o eth0 -j ACCEPT
 `
 	got := parseLinks(out)
